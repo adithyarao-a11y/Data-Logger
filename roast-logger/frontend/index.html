@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Roast Logger</title>
+    <style>
+      :root{
+        --bg:#0f0f1a;
+        --card:#1a1a2e;
+        --border: rgba(46,117,182,0.4);
+        --text:#f3f6ff;
+        --muted: rgba(243,246,255,0.7);
+        --bt:#ff6b6b;
+        --et:#74b9ff;
+        --ror:#55efc4;
+        --tab:#2E75B6;
+        --warn:#f6c445;
+        --bad:#ff4757;
+        --good:#2ed573;
+      }
+      *{box-sizing:border-box}
+      body{
+        margin:0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .wrap{max-width: 1200px; margin: 0 auto; padding: 18px;}
+      .tabs{display:flex; gap:10px; margin-bottom: 14px;}
+      .tab{
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text);
+        padding: 10px 14px;
+        border-radius: 10px;
+        cursor:pointer;
+        font-weight: 600;
+      }
+      .tab.active{
+        background: var(--tab);
+        border-color: rgba(46,117,182,0.9);
+        color: white;
+      }
+      .row{display:flex; gap:12px; flex-wrap:wrap;}
+      .card{
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+      }
+      .topCard{flex: 1 1 260px;}
+      .statGrid{display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px;}
+      @media(max-width: 900px){ .statGrid{grid-template-columns: 1fr;} }
+      .stat{padding: 14px;}
+      .label{color: var(--muted); font-size: 12px; letter-spacing: .02em;}
+      .value{font-size: 34px; font-weight: 800; margin-top: 6px;}
+      .badge{
+        display:inline-flex; align-items:center; gap:8px;
+        padding: 6px 10px; border-radius: 999px;
+        border:1px solid var(--border);
+        font-size: 12px; font-weight: 700;
+      }
+      .dot{width:8px; height:8px; border-radius: 50%;}
+      .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;}
+      .btn{
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text);
+        padding: 8px 12px;
+        border-radius: 10px;
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .btn:hover{border-color: rgba(46,117,182,0.8)}
+      .muted{color: var(--muted)}
+      table{width:100%; border-collapse: collapse;}
+      th, td{
+        padding: 10px 10px;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        text-align: left;
+        font-size: 13px;
+      }
+      th{color: rgba(243,246,255,0.85); font-size: 12px; letter-spacing: .03em; text-transform: uppercase;}
+      .pill{
+        display:inline-block;
+        padding: 5px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        font-weight: 700;
+        font-size: 12px;
+      }
+      .grid2{display:grid; grid-template-columns: 1fr 1fr; gap: 12px;}
+      @media(max-width: 900px){ .grid2{grid-template-columns: 1fr;} }
+      select{
+        width:100%;
+        background: rgba(0,0,0,0.15);
+        border:1px solid var(--border);
+        color: var(--text);
+        padding: 10px 12px;
+        border-radius: 10px;
+        outline: none;
+      }
+      .toggles{display:flex; gap:10px; flex-wrap:wrap; margin-top: 10px;}
+      .toggle{
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text);
+        padding: 8px 10px;
+        border-radius: 10px;
+        cursor:pointer;
+        font-weight: 800;
+        font-size: 12px;
+      }
+      .toggle.active{border-width:2px}
+      .spinner{
+        width: 18px; height: 18px; border-radius: 50%;
+        border: 2px solid rgba(255,255,255,0.2);
+        border-top-color: rgba(255,255,255,0.9);
+        animation: spin 0.8s linear infinite;
+        display:inline-block;
+      }
+      @keyframes spin{to{transform: rotate(360deg)}}
+      .footerSpace{height: 10px;}
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script src="https://unpkg.com/react@18.2.0/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    <script src="https://unpkg.com/react-is@18.3.1/umd/react-is.development.js"></script>
+    <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+      const { useEffect, useMemo, useRef, useState } = React;
+
+      const COLORS = {
+        bt: "#ff6b6b",
+        et: "#74b9ff",
+        ror: "#55efc4",
+        purple: "#7b68ee",
+        inlet_temp: "#ffeaa7",
+        burner_pct: "#fd79a8",
+        drum_speed: "#a29bfe",
+      };
+
+      function fmtMMSS(totalSeconds) {
+        const s = Math.max(0, totalSeconds|0);
+        const mm = String(Math.floor(s/60)).padStart(2,"0");
+        const ss = String(s%60).padStart(2,"0");
+        return `${mm}:${ss}`;
+      }
+
+      function fmtElapsedTick(val) {
+        const v = Number(val || 0);
+        const m = Math.floor(v / 60);
+        const s = String(v % 60).padStart(2, "0");
+        return `${m}:${s}`;
+      }
+
+      function wallTimeNow() {
+        return new Date().toTimeString().slice(0, 8);
+      }
+
+      function fmtTimeHHMM(epoch) {
+        if (!epoch) return "—";
+        const d = new Date(epoch * 1000);
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        return `${hh}:${mm}`;
+      }
+
+      function fmtDuration(sec) {
+        if (sec == null) return "—";
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m}m ${s}s`;
+      }
+
+      function StatusBadge({ status }) {
+        const s = (status || "OFFLINE").toUpperCase();
+        const color = s === "ROASTING" ? "var(--good)" : (s === "IDLE" ? "var(--warn)" : "var(--bad)");
+        return (
+          <span className="badge">
+            <span className="dot" style={{background: color}} />
+            <span>{s}</span>
+          </span>
+        );
+      }
+
+      function StatCard({ label, value, unit, color }) {
+        return (
+          <div className="card stat">
+            <div className="label">{label}</div>
+            <div className="value" style={{color}}>{value}</div>
+            <div className="muted" style={{marginTop: 2, fontWeight: 700}}>{unit}</div>
+          </div>
+        );
+      }
+
+      function LiveTab({ RechartsLib, channels, activeExtraKeys, setActiveExtraKeys }) {
+        const { ResponsiveContainer, ComposedChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } = RechartsLib;
+        const [live, setLive] = useState({
+          machine_name: "Vajra",
+          status: "OFFLINE",
+          connected: false,
+          bt: 0,
+          et: 0,
+          ror: 0,
+          ror_peak: 0,
+          extra: {},
+          roast_id: null,
+          elapsed: 0,
+          drop_countdown: 0,
+          machine_state: "IDLE",
+        });
+        const [series, setSeries] = useState([]);
+        const wsRef = useRef(null);
+        const reconnectRef = useRef(null);
+        const lastMsgTs = useRef(0);
+        const isRoasting = String(live.status || "").toUpperCase() === "ROASTING";
+
+        const connect = () => {
+          try {
+            const ws = new WebSocket("ws://localhost:8000/ws/live");
+            wsRef.current = ws;
+            ws.onopen = () => {};
+            ws.onmessage = (evt) => {
+              lastMsgTs.current = Date.now();
+              try {
+                const data = JSON.parse(evt.data);
+                setLive(data);
+                setSeries(prev => {
+                  const next = prev.length >= 1200 ? prev.slice(prev.length - 1199) : prev.slice();
+                  const extra = data.extra || {};
+                  next.push({
+                    elapsed: Number.isFinite(data.elapsed) ? data.elapsed : 0,
+                    wallTime: wallTimeNow(),
+                    bt: Number(data.bt || 0),
+                    et: Number(data.et || 0),
+                    ror: Number(data.ror || 0),
+                    ...extra,
+                  });
+                  return next;
+                });
+              } catch (e) {}
+            };
+            ws.onclose = () => {
+              wsRef.current = null;
+              if (!reconnectRef.current) {
+                reconnectRef.current = setInterval(() => {
+                  if (!wsRef.current) connect();
+                }, 3000);
+              }
+            };
+            ws.onerror = () => {
+              try { ws.close(); } catch (e) {}
+            };
+          } catch (e) {}
+        };
+
+        useEffect(() => {
+          connect();
+          const watchdog = setInterval(() => {
+            const delta = Date.now() - lastMsgTs.current;
+            if (delta > 7000 && wsRef.current) {
+              try { wsRef.current.close(); } catch (e) {}
+            }
+          }, 2000);
+          return () => {
+            clearInterval(watchdog);
+            if (reconnectRef.current) clearInterval(reconnectRef.current);
+            reconnectRef.current = null;
+            if (wsRef.current) {
+              try { wsRef.current.close(); } catch (e) {}
+            }
+            wsRef.current = null;
+          };
+        }, []);
+
+        const tooltipFormatter = (value, name) => {
+          const map = { bt: "BT", et: "ET", ror: "RoR" };
+          const ch = (channels || []).find(c => c.key === name);
+          const label = map[name] || (ch ? ch.label : name);
+          const unit = name === "ror" ? "°C/min" : (ch ? ch.unit : "°C");
+          return [Number(value).toFixed(1), `${label} (${unit})`];
+        };
+
+        const showPctAxis = (channels || []).some(c => activeExtraKeys.has(c.key) && c.unit === "%");
+        const showRpmAxis = (channels || []).some(c => activeExtraKeys.has(c.key) && c.unit === "rpm");
+
+        const extraPalette = ["#81ecec", "#fab1a0", "#00b894", "#e17055", "#00cec9", "#e84393", "#0984e3", "#6c5ce7"];
+        const extraColor = (key, idx) => COLORS[key] || extraPalette[idx % extraPalette.length];
+        const axisFor = (unit) => {
+          if (unit === "%") return "pct";
+          if (unit === "rpm") return "rpm";
+          return "temp";
+        };
+
+        const activeChannels = (channels || []).filter(c => activeExtraKeys.has(c.key));
+
+        return (
+          <div>
+            <div className="row">
+              <div className="card topCard">
+                <div className="label">Machine</div>
+                <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap: 12, marginTop: 6}}>
+                  <div style={{fontSize: 22, fontWeight: 900}}>{live.machine_name || "Vajra"}</div>
+                  <StatusBadge status={live.status} />
+                </div>
+                <div style={{display:"flex", gap: 14, marginTop: 10, flexWrap:"wrap", alignItems:"center"}}>
+                  <div>
+                    <div className="label">Roast ID</div>
+                    <div className="mono" style={{fontWeight: 900}}>{live.roast_id || "—"}</div>
+                  </div>
+                  <div>
+                    <div className="label">Elapsed</div>
+                    <div className="mono" style={{fontWeight: 900}}>{fmtMMSS(live.elapsed || 0)}</div>
+                  </div>
+                  {isRoasting && Number(live.drop_countdown || 0) > 0 && (
+                    <div style={{marginLeft:"auto"}}>
+                      <div className="label">DROP in</div>
+                      <div style={{fontWeight: 900, color: "var(--warn)", fontSize: 13}}>{live.drop_countdown}s</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="statGrid">
+              <StatCard label="BT" value={Number(live.bt || 0).toFixed(1)} unit="°C" color={COLORS.bt} />
+              <StatCard label="ET" value={Number(live.et || 0).toFixed(1)} unit="°C" color={COLORS.et} />
+              <div>
+                <StatCard label="RoR" value={Number(live.ror || 0).toFixed(1)} unit="°C/min" color={COLORS.ror} />
+                {isRoasting && Number(live.ror_peak || 0) > 0 && (
+                  <div style={{marginTop: 6, color: "rgba(85,239,196,0.75)", fontSize: 12, fontWeight: 700}}>
+                    Peak RoR: {Number(live.ror_peak).toFixed(1)}°C/min
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {activeChannels.length > 0 && (
+              <div className="statGrid" style={{marginTop: 12}}>
+                {activeChannels.map((c, idx) => (
+                  <div key={c.key} className="card stat" style={{padding: 12}}>
+                    <div className="label">{c.label}</div>
+                    <div className="value" style={{fontSize: 22, color: extraColor(c.key, idx)}}>
+                      {live.extra && live.extra[c.key] != null ? Number(live.extra[c.key]).toFixed(1) : "—"}
+                    </div>
+                    <div className="muted" style={{marginTop: 2, fontWeight: 700}}>{c.unit}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="card" style={{marginTop: 12}}>
+              <div style={{display:"flex", alignItems:"center", justifyContent:"space-between"}}>
+                <div style={{fontWeight: 900}}>Live Chart</div>
+                <button className="btn" onClick={() => setSeries([])}>Clear chart</button>
+              </div>
+              <div style={{height: 380, marginTop: 12}}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={series} margin={{top: 10, right: 18, bottom: 10, left: 0}}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.08)" />
+                    <XAxis
+                      dataKey={isRoasting ? "elapsed" : "wallTime"}
+                      tickFormatter={(val) => isRoasting ? fmtElapsedTick(val) : String(val)}
+                      interval={29}
+                      domain={isRoasting ? [0, "dataMax"] : undefined}
+                      stroke="rgba(255,255,255,0.7)"
+                      label={{ value: isRoasting ? "Minutes from charge" : "Time (HH:MM:SS)", position: "insideBottom", offset: -6, fill: "rgba(255,255,255,0.7)" }}
+                    />
+                    <YAxis
+                      yAxisId="temp"
+                      domain={[0, 500]}
+                      stroke="rgba(255,255,255,0.7)"
+                      label={{ value: '°C', angle: -90, position: 'insideLeft', fill: '#888', fontSize: 12 }}
+                    />
+                    <YAxis
+                      yAxisId="ror"
+                      orientation="right"
+                      domain={[0, 150]}
+                      stroke="rgba(255,255,255,0.7)"
+                      label={{ value: "°C/min", angle: -90, position: "insideRight", fill: "rgba(255,255,255,0.7)" }}
+                    />
+                    {showPctAxis && (
+                      <YAxis
+                        yAxisId="pct"
+                        orientation="right"
+                        domain={[0, 100]}
+                        stroke="rgba(255,255,255,0.45)"
+                        offset={55}
+                        label={{ value: "%", angle: -90, position: "insideRight", fill: "rgba(255,255,255,0.55)" }}
+                      />
+                    )}
+                    {showRpmAxis && (
+                      <YAxis
+                        yAxisId="rpm"
+                        orientation="right"
+                        domain={[0, "auto"]}
+                        stroke="rgba(255,255,255,0.45)"
+                        offset={105}
+                        label={{ value: "rpm", angle: -90, position: "insideRight", fill: "rgba(255,255,255,0.55)" }}
+                      />
+                    )}
+                    <Tooltip
+                      formatter={tooltipFormatter}
+                      labelFormatter={(l) => isRoasting ? `t = ${fmtElapsedTick(l)}` : `t = ${String(l)}`}
+                      contentStyle={{ background: "#0b0b14", border: "1px solid rgba(46,117,182,0.5)", borderRadius: 12 }}
+                    />
+                    <Line yAxisId="temp" type="monotone" dataKey="bt" stroke={COLORS.bt} strokeWidth={2.2} dot={false} isAnimationActive={false} />
+                    <Line yAxisId="temp" type="monotone" dataKey="et" stroke={COLORS.et} strokeWidth={2.0} dot={false} isAnimationActive={false} />
+                    <Line yAxisId="ror" type="monotone" dataKey="ror" stroke={COLORS.ror} strokeWidth={2.0} dot={false} isAnimationActive={false} />
+                    {activeChannels.map((c, idx) => (
+                      <Line
+                        key={c.key}
+                        yAxisId={axisFor(c.unit)}
+                        type="monotone"
+                        dataKey={c.key}
+                        stroke={extraColor(c.key, idx)}
+                        strokeWidth={1.8}
+                        dot={false}
+                        isAnimationActive={false}
+                        connectNulls
+                      />
+                    ))}
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="card" style={{marginTop: 12}}>
+              <div style={{fontWeight: 900, marginBottom: 10}}>Channels</div>
+              <div className="toggles">
+                {(channels || []).map((c, idx) => (
+                  <button
+                    key={c.key}
+                    className={"toggle " + (activeExtraKeys.has(c.key) ? "active" : "")}
+                    style={{borderColor: activeExtraKeys.has(c.key) ? extraColor(c.key, idx) : "var(--border)"}}
+                    onClick={() => setActiveExtraKeys(prev => {
+                      const next = new Set(prev);
+                      if (next.has(c.key)) next.delete(c.key);
+                      else next.add(c.key);
+                      return next;
+                    })}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <div className="muted" style={{marginTop: 8}}>Toggles control extra channel lines + cards.</div>
+            </div>
+          </div>
+        );
+      }
+
+      function HistoryTab({ RechartsLib, isActive, channels, activeExtraKeys, setActiveExtraKeys }) {
+        const { ResponsiveContainer, ComposedChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } = RechartsLib;
+        const [loading, setLoading] = useState(false);
+        const [roasts, setRoasts] = useState([]);
+        const [selected, setSelected] = useState(null);
+        const [detail, setDetail] = useState(null);
+        const [detailLoading, setDetailLoading] = useState(false);
+
+        const fetchRoasts = async () => {
+          setLoading(true);
+          setSelected(null);
+          setDetail(null);
+          try {
+            const res = await fetch("/api/roasts");
+            const data = await res.json();
+            setRoasts(Array.isArray(data) ? data : []);
+          } catch (e) {
+            setRoasts([]);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        useEffect(() => {
+          if (isActive) fetchRoasts();
+        }, [isActive]);
+
+        const viewRoast = async (id) => {
+          setSelected(id);
+          setDetail(null);
+          setDetailLoading(true);
+          try{
+            const res = await fetch(`/api/roasts/${encodeURIComponent(id)}`);
+            const data = await res.json();
+            setDetail(data);
+          }catch(e){
+            setDetail(null);
+          }finally{
+            setDetailLoading(false);
+          }
+        };
+
+        const derivedStats = useMemo(() => {
+          if (!detail || !detail.readings || !detail.readings.length) return null;
+          const rs = detail.readings;
+          let peakRoR = -Infinity, peakRoRT = null;
+          rs.forEach(r => {
+            if (r.ror > peakRoR) { peakRoR = r.ror; peakRoRT = r.elapsed; }
+          });
+          const finalRoR = rs[rs.length - 1].ror;
+          return {
+            peakRoR: isFinite(peakRoR) ? peakRoR : null,
+            peakRoRT: peakRoRT,
+            finalRoR,
+          };
+        }, [detail]);
+
+        const chartData = useMemo(() => {
+          if (!detail || !detail.readings) return [];
+          return detail.readings.map(r => ({...r}));
+        }, [detail]);
+
+        const extraPalette = ["#81ecec", "#fab1a0", "#00b894", "#e17055", "#00cec9", "#e84393", "#0984e3", "#6c5ce7"];
+        const extraColor = (key, idx) => COLORS[key] || extraPalette[idx % extraPalette.length];
+        const axisFor = (unit) => (unit === "%" ? "pct" : (unit === "rpm" ? "rpm" : "temp"));
+        const activeChannels = (channels || []).filter(c => activeExtraKeys.has(c.key));
+        const showPctAxis = (channels || []).some(c => activeExtraKeys.has(c.key) && c.unit === "%");
+        const showRpmAxis = (channels || []).some(c => activeExtraKeys.has(c.key) && c.unit === "rpm");
+
+        return (
+          <div>
+            <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom: 12}}>
+              <div style={{fontWeight: 900}}>Roast History</div>
+              <button className="btn" onClick={fetchRoasts}>Refresh</button>
+            </div>
+
+            <div className="card">
+              {loading ? (
+                <div style={{display:"flex", alignItems:"center", gap: 10}}>
+                  <span className="spinner" />
+                  <span className="muted">Loading roasts…</span>
+                </div>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Roast ID</th>
+                      <th>Date</th>
+                      <th>Start</th>
+                      <th>Duration</th>
+                      <th>Peak BT</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {roasts.map(r => (
+                      <tr key={r.id}>
+                        <td className="mono" style={{fontWeight: 900}}>{r.id}</td>
+                        <td>{r.date}</td>
+                        <td>{fmtTimeHHMM(r.start_time)}</td>
+                        <td>{fmtDuration(r.duration_s)}</td>
+                        <td style={{color: COLORS.bt, fontWeight: 900}}>{r.peak_bt != null ? r.peak_bt.toFixed(1) : "—"}</td>
+                        <td>
+                          <span className="pill" style={{
+                            borderColor: r.status === "complete" ? "rgba(46,213,115,0.6)" : "rgba(246,196,69,0.6)",
+                            color: r.status === "complete" ? "rgba(46,213,115,0.95)" : "rgba(246,196,69,0.95)"
+                          }}>
+                            {String(r.status || "").toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <button className="btn" onClick={() => viewRoast(r.id)}>View</button>
+                        </td>
+                      </tr>
+                    ))}
+                    {!roasts.length && (
+                      <tr><td colSpan="7" className="muted">No roasts found yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {selected && (
+              <div className="card" style={{marginTop: 12}}>
+                <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap: 12}}>
+                  <div style={{fontWeight: 900}}>Roast Detail</div>
+                  <button className="btn" onClick={() => { setSelected(null); setDetail(null); }}>Close</button>
+                </div>
+                {detailLoading ? (
+                  <div style={{display:"flex", alignItems:"center", gap: 10, marginTop: 10}}>
+                    <span className="spinner" />
+                    <span className="muted">Loading roast…</span>
+                  </div>
+                ) : detail ? (
+                  <div>
+                    <div className="mono" style={{marginTop: 10, fontWeight: 900}}>{detail.id}</div>
+                    <div style={{height: 380, marginTop: 12}}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={chartData} margin={{top: 10, right: 18, bottom: 10, left: 0}}>
+                          <CartesianGrid stroke="rgba(255,255,255,0.08)" />
+                          <XAxis
+                            dataKey="elapsed"
+                            tickFormatter={fmtElapsedTick}
+                            interval={29}
+                            domain={[0, "dataMax"]}
+                            stroke="rgba(255,255,255,0.7)"
+                            label={{ value: "Minutes from charge", position: "insideBottom", offset: -6, fill: "rgba(255,255,255,0.7)" }}
+                          />
+                          <YAxis
+                            yAxisId="temp"
+                            domain={[0, 500]}
+                            stroke="rgba(255,255,255,0.7)"
+                            label={{ value: '°C', angle: -90, position: 'insideLeft', fill: '#888', fontSize: 12 }}
+                          />
+                          <YAxis yAxisId="ror" orientation="right" domain={[0, 150]} stroke="rgba(255,255,255,0.7)" />
+                          {showPctAxis && <YAxis yAxisId="pct" orientation="right" domain={[0, 100]} stroke="rgba(255,255,255,0.45)" offset={55} />}
+                          {showRpmAxis && <YAxis yAxisId="rpm" orientation="right" domain={[0, "auto"]} stroke="rgba(255,255,255,0.45)" offset={105} />}
+                          <Tooltip
+                            formatter={(v, n) => [Number(v).toFixed(1), n.toUpperCase()]}
+                            labelFormatter={(l) => `t = ${fmtElapsedTick(l)}`}
+                            contentStyle={{ background: "#0b0b14", border: "1px solid rgba(46,117,182,0.5)", borderRadius: 12 }}
+                          />
+                          <Line yAxisId="temp" type="monotone" dataKey="bt" stroke={COLORS.bt} strokeWidth={2.2} dot={false} isAnimationActive={false} />
+                          <Line yAxisId="temp" type="monotone" dataKey="et" stroke={COLORS.et} strokeWidth={2.0} dot={false} isAnimationActive={false} />
+                          <Line yAxisId="ror" type="monotone" dataKey="ror" stroke={COLORS.ror} strokeWidth={2.0} dot={false} isAnimationActive={false} />
+                          {activeChannels.map((c, idx) => (
+                            <Line
+                              key={c.key}
+                              yAxisId={axisFor(c.unit)}
+                              type="monotone"
+                              dataKey={c.key}
+                              stroke={extraColor(c.key, idx)}
+                              strokeWidth={1.8}
+                              dot={false}
+                              isAnimationActive={false}
+                              connectNulls
+                            />
+                          ))}
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="toggles" style={{marginTop: 10}}>
+                      {(channels || []).map((c, idx) => (
+                        <button
+                          key={c.key}
+                          className={"toggle " + (activeExtraKeys.has(c.key) ? "active" : "")}
+                          style={{borderColor: activeExtraKeys.has(c.key) ? extraColor(c.key, idx) : "var(--border)"}}
+                          onClick={() => setActiveExtraKeys(prev => {
+                            const next = new Set(prev);
+                            if (next.has(c.key)) next.delete(c.key);
+                            else next.add(c.key);
+                            return next;
+                          })}
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="row" style={{marginTop: 12}}>
+                      <div className="card" style={{flex:"1 1 260px"}}>
+                        <div className="label">Duration</div>
+                        <div style={{fontWeight: 900, fontSize: 18}}>{fmtDuration(detail.duration_s)}</div>
+                      </div>
+                      <div className="card" style={{flex:"1 1 260px"}}>
+                        <div className="label">Peak BT</div>
+                        <div style={{fontWeight: 900, fontSize: 18, color: COLORS.bt}}>
+                          {detail.peak_bt != null ? detail.peak_bt.toFixed(1) + " °C" : "—"}
+                        </div>
+                      </div>
+                      <div className="card" style={{flex:"1 1 260px"}}>
+                        <div className="label">Time to peak RoR</div>
+                        <div style={{fontWeight: 900, fontSize: 18, color: COLORS.ror}}>
+                          {derivedStats && derivedStats.peakRoRT != null ? fmtMMSS(derivedStats.peakRoRT) : "—"}
+                        </div>
+                      </div>
+                      <div className="card" style={{flex:"1 1 260px"}}>
+                        <div className="label">Final RoR</div>
+                        <div style={{fontWeight: 900, fontSize: 18, color: COLORS.ror}}>
+                          {derivedStats && derivedStats.finalRoR != null ? derivedStats.finalRoR.toFixed(1) + " °C/min" : "—"}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="muted" style={{marginTop: 10}}>Failed to load roast.</div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function CompareTab({ RechartsLib, isActive, channels, activeExtraKeys, setActiveExtraKeys }) {
+        const { ResponsiveContainer, ComposedChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } = RechartsLib;
+        const [loading, setLoading] = useState(false);
+        const [roasts, setRoasts] = useState([]);
+        const [a, setA] = useState("");
+        const [b, setB] = useState("");
+        const [chartData, setChartData] = useState([]);
+        const [metaA, setMetaA] = useState(null);
+        const [metaB, setMetaB] = useState(null);
+        const [toggles, setToggles] = useState({
+          etA: true,
+          etB: false,
+          rorA: true,
+          rorB: false,
+        });
+
+        const fetchRoasts = async () => {
+          setLoading(true);
+          try {
+            const res = await fetch("/api/roasts");
+            const data = await res.json();
+            setRoasts(Array.isArray(data) ? data : []);
+          } catch(e) {
+            setRoasts([]);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        useEffect(() => {
+          if (isActive) fetchRoasts();
+        }, [isActive]);
+
+        const compare = async () => {
+          if (!a || !b) return;
+          setLoading(true);
+          try {
+            const [ra, rb] = await Promise.all([
+              fetch(`/api/roasts/${encodeURIComponent(a)}`).then(r => r.json()),
+              fetch(`/api/roasts/${encodeURIComponent(b)}`).then(r => r.json()),
+            ]);
+            setMetaA(ra);
+            setMetaB(rb);
+
+            const mapA = new Map((ra.readings || []).map(r => [r.elapsed, r]));
+            const mapB = new Map((rb.readings || []).map(r => [r.elapsed, r]));
+            const elapsedSet = new Set([...mapA.keys(), ...mapB.keys()]);
+            const elapsedSorted = Array.from(elapsedSet).sort((x,y) => x - y);
+            const merged = elapsedSorted.map(el => {
+              const pa = mapA.get(el) || null;
+              const pb = mapB.get(el) || null;
+              const row = {
+                elapsed: el,
+                btA: pa ? pa.bt : null,
+                etA: pa ? pa.et : null,
+                rorA: pa ? pa.ror : null,
+                btB: pb ? pb.bt : null,
+                etB: pb ? pb.et : null,
+                rorB: pb ? pb.ror : null,
+              };
+              (channels || []).forEach(c => {
+                row[c.key + "A"] = pa ? (pa[c.key] ?? null) : null;
+                row[c.key + "B"] = pb ? (pb[c.key] ?? null) : null;
+              });
+              return row;
+            });
+            setChartData(merged);
+          } catch(e) {
+            setChartData([]);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        const metricRow = (label, va, vb) => (
+          <tr>
+            <td style={{fontWeight: 900}}>{label}</td>
+            <td>{va}</td>
+            <td>{vb}</td>
+          </tr>
+        );
+
+        const extraPalette = ["#81ecec", "#fab1a0", "#00b894", "#e17055", "#00cec9", "#e84393", "#0984e3", "#6c5ce7"];
+        const extraColor = (key, idx) => COLORS[key] || extraPalette[idx % extraPalette.length];
+        const axisFor = (unit) => (unit === "%" ? "pct" : (unit === "rpm" ? "rpm" : "temp"));
+        const activeChannels = (channels || []).filter(c => activeExtraKeys.has(c.key));
+        const showPctAxis = (channels || []).some(c => activeExtraKeys.has(c.key) && c.unit === "%");
+        const showRpmAxis = (channels || []).some(c => activeExtraKeys.has(c.key) && c.unit === "rpm");
+
+        return (
+          <div>
+            <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom: 12}}>
+              <div style={{fontWeight: 900}}>Compare Roasts</div>
+              <button className="btn" onClick={fetchRoasts}>Refresh list</button>
+            </div>
+
+            <div className="grid2">
+              <div className="card">
+                <div className="label">Roast A</div>
+                <select value={a} onChange={(e) => setA(e.target.value)}>
+                  <option value="">Select…</option>
+                  {roasts.map(r => (
+                    <option key={r.id} value={r.id}>
+                      {r.id} — {r.date} — {r.peak_bt != null ? r.peak_bt.toFixed(1) : "—"}°C
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="card">
+                <div className="label">Roast B</div>
+                <select value={b} onChange={(e) => setB(e.target.value)}>
+                  <option value="">Select…</option>
+                  {roasts.map(r => (
+                    <option key={r.id} value={r.id}>
+                      {r.id} — {r.date} — {r.peak_bt != null ? r.peak_bt.toFixed(1) : "—"}°C
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div style={{marginTop: 12, display:"flex", gap: 10, alignItems:"center"}}>
+              <button className="btn" onClick={compare} disabled={loading || !a || !b}>Compare</button>
+              {loading && <span className="spinner" />}
+            </div>
+
+            <div className="card" style={{marginTop: 12}}>
+              <div style={{fontWeight: 900}}>Aligned Chart</div>
+              <div style={{height: 380, marginTop: 12}}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={chartData} margin={{top: 10, right: 18, bottom: 10, left: 0}}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.08)" />
+                    <XAxis
+                      dataKey="elapsed"
+                      tickFormatter={fmtElapsedTick}
+                      interval={29}
+                      domain={[0, "dataMax"]}
+                      stroke="rgba(255,255,255,0.7)"
+                      label={{ value: "Minutes from charge", position: "insideBottom", offset: -6, fill: "rgba(255,255,255,0.7)" }}
+                    />
+                    <YAxis
+                      yAxisId="temp"
+                      domain={[0, 500]}
+                      stroke="rgba(255,255,255,0.7)"
+                      label={{ value: '°C', angle: -90, position: 'insideLeft', fill: '#888', fontSize: 12 }}
+                    />
+                    <YAxis yAxisId="ror" orientation="right" domain={[0, 150]} stroke="rgba(255,255,255,0.7)" />
+                    {showPctAxis && <YAxis yAxisId="pct" orientation="right" domain={[0, 100]} stroke="rgba(255,255,255,0.45)" offset={55} />}
+                    {showRpmAxis && <YAxis yAxisId="rpm" orientation="right" domain={[0, "auto"]} stroke="rgba(255,255,255,0.45)" offset={105} />}
+                    <Tooltip
+                      formatter={(v, n) => [v == null ? "—" : Number(v).toFixed(1), n]}
+                      labelFormatter={(l) => `t = ${fmtElapsedTick(l)}`}
+                      contentStyle={{ background: "#0b0b14", border: "1px solid rgba(46,117,182,0.5)", borderRadius: 12 }}
+                    />
+
+                    <Line yAxisId="temp" type="monotone" dataKey="btA" stroke={COLORS.bt} strokeWidth={2.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Line yAxisId="temp" type="monotone" dataKey="btB" stroke={COLORS.purple} strokeWidth={2.0} strokeDasharray="6 3" dot={false} isAnimationActive={false} connectNulls />
+
+                    {toggles.etA && <Line yAxisId="temp" type="monotone" dataKey="etA" stroke={COLORS.et} strokeWidth={2.0} dot={false} isAnimationActive={false} connectNulls />}
+                    {toggles.etB && <Line yAxisId="temp" type="monotone" dataKey="etB" stroke={COLORS.et} strokeWidth={2.0} strokeDasharray="6 3" dot={false} isAnimationActive={false} connectNulls />}
+                    {toggles.rorA && <Line yAxisId="ror" type="monotone" dataKey="rorA" stroke={COLORS.ror} strokeWidth={2.0} dot={false} isAnimationActive={false} connectNulls />}
+                    {toggles.rorB && <Line yAxisId="ror" type="monotone" dataKey="rorB" stroke={COLORS.ror} strokeWidth={2.0} strokeDasharray="6 3" dot={false} isAnimationActive={false} connectNulls />}
+
+                    {activeChannels.map((c, idx) => (
+                      <React.Fragment key={c.key}>
+                        <Line
+                          yAxisId={axisFor(c.unit)}
+                          type="monotone"
+                          dataKey={c.key + "A"}
+                          stroke={extraColor(c.key, idx)}
+                          strokeWidth={2.0}
+                          dot={false}
+                          isAnimationActive={false}
+                          connectNulls
+                        />
+                        <Line
+                          yAxisId={axisFor(c.unit)}
+                          type="monotone"
+                          dataKey={c.key + "B"}
+                          stroke={extraColor(c.key, idx)}
+                          strokeWidth={1.8}
+                          strokeDasharray="6 3"
+                          dot={false}
+                          isAnimationActive={false}
+                          connectNulls
+                        />
+                      </React.Fragment>
+                    ))}
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="toggles">
+                <button
+                  className={"toggle " + (toggles.etA ? "active" : "")}
+                  style={{borderColor: toggles.etA ? COLORS.et : "var(--border)"}}
+                  onClick={() => setToggles(t => ({...t, etA: !t.etA}))}
+                >
+                  ET — Roast A
+                </button>
+                <button
+                  className={"toggle " + (toggles.etB ? "active" : "")}
+                  style={{borderColor: toggles.etB ? COLORS.et : "var(--border)"}}
+                  onClick={() => setToggles(t => ({...t, etB: !t.etB}))}
+                >
+                  ET — Roast B
+                </button>
+                <button
+                  className={"toggle " + (toggles.rorA ? "active" : "")}
+                  style={{borderColor: toggles.rorA ? COLORS.ror : "var(--border)"}}
+                  onClick={() => setToggles(t => ({...t, rorA: !t.rorA}))}
+                >
+                  RoR — Roast A
+                </button>
+                <button
+                  className={"toggle " + (toggles.rorB ? "active" : "")}
+                  style={{borderColor: toggles.rorB ? COLORS.ror : "var(--border)"}}
+                  onClick={() => setToggles(t => ({...t, rorB: !t.rorB}))}
+                >
+                  RoR — Roast B
+                </button>
+              </div>
+            </div>
+
+            <div className="card" style={{marginTop: 12}}>
+              <div style={{fontWeight: 900, marginBottom: 10}}>Channels</div>
+              <div className="toggles">
+                {(channels || []).map((c, idx) => (
+                  <button
+                    key={c.key}
+                    className={"toggle " + (activeExtraKeys.has(c.key) ? "active" : "")}
+                    style={{borderColor: activeExtraKeys.has(c.key) ? extraColor(c.key, idx) : "var(--border)"}}
+                    onClick={() => setActiveExtraKeys(prev => {
+                      const next = new Set(prev);
+                      if (next.has(c.key)) next.delete(c.key);
+                      else next.add(c.key);
+                      return next;
+                    })}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <div className="muted" style={{marginTop: 8}}>Toggles control extra channel lines.</div>
+            </div>
+
+            <div className="card" style={{marginTop: 12}}>
+              <div style={{fontWeight: 900, marginBottom: 10}}>Stats</div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Metric</th>
+                    <th>Roast A</th>
+                    <th>Roast B</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {metricRow("Roast ID", metaA ? <span className="mono">{metaA.id}</span> : "—", metaB ? <span className="mono">{metaB.id}</span> : "—")}
+                  {metricRow("Date", metaA ? metaA.date : "—", metaB ? metaB.date : "—")}
+                  {metricRow("Duration", metaA ? fmtDuration(metaA.duration_s) : "—", metaB ? fmtDuration(metaB.duration_s) : "—")}
+                  {metricRow("Peak BT", metaA && metaA.peak_bt != null ? metaA.peak_bt.toFixed(1) + " °C" : "—", metaB && metaB.peak_bt != null ? metaB.peak_bt.toFixed(1) + " °C" : "—")}
+                  {metricRow("Machine", metaA ? metaA.machine_name : "—", metaB ? metaB.machine_name : "—")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      }
+
+      function App({ RechartsLib }) {
+        const [tab, setTab] = useState("Live");
+        const [channels, setChannels] = useState([]);
+        const [activeExtraKeys, setActiveExtraKeys] = useState(new Set());
+
+        useEffect(() => {
+          (async () => {
+            try {
+              const res = await fetch("/api/config/channels");
+              const data = await res.json();
+              const list = Array.isArray(data) ? data : [];
+              setChannels(list);
+              const defaults = new Set(list.filter(c => c.enabled).map(c => c.key));
+              setActiveExtraKeys(defaults);
+            } catch (e) {
+              setChannels([]);
+              setActiveExtraKeys(new Set());
+            }
+          })();
+        }, []);
+
+        return (
+          <div className="wrap">
+            <div className="tabs">
+              {["Live","History","Compare"].map(t => (
+                <button key={t} className={"tab " + (tab===t ? "active" : "")} onClick={() => setTab(t)}>{t}</button>
+              ))}
+            </div>
+            {tab === "Live" && (
+              <LiveTab
+                RechartsLib={RechartsLib}
+                channels={channels}
+                activeExtraKeys={activeExtraKeys}
+                setActiveExtraKeys={setActiveExtraKeys}
+              />
+            )}
+            {tab === "History" && (
+              <HistoryTab
+                RechartsLib={RechartsLib}
+                isActive={tab === "History"}
+                channels={channels}
+                activeExtraKeys={activeExtraKeys}
+                setActiveExtraKeys={setActiveExtraKeys}
+              />
+            )}
+            {tab === "Compare" && (
+              <CompareTab
+                RechartsLib={RechartsLib}
+                isActive={tab === "Compare"}
+                channels={channels}
+                activeExtraKeys={activeExtraKeys}
+                setActiveExtraKeys={setActiveExtraKeys}
+              />
+            )}
+            <div className="footerSpace"></div>
+          </div>
+        );
+      }
+
+      function mountWhenReady() {
+        const root = document.getElementById("root");
+        const start = () => {
+          ReactDOM.createRoot(root).render(<App RechartsLib={window.Recharts} />);
+        };
+
+        const loadScript = (src) => new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = src;
+          s.async = true;
+          s.onload = () => resolve(true);
+          s.onerror = () => reject(new Error("Failed: " + src));
+          document.head.appendChild(s);
+        });
+
+        const ensureRecharts = async () => {
+          if (window.Recharts) return true;
+          const candidates = [
+            "https://unpkg.com/recharts@2.12.7/umd/Recharts.js",
+            "https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js",
+          ];
+          for (const src of candidates) {
+            try {
+              await loadScript(src);
+              if (window.Recharts) return true;
+            } catch (e) {}
+          }
+          return !!window.Recharts;
+        };
+
+        const startedFlag = "__roastLoggerStarted";
+        if (window[startedFlag]) return;
+
+        let tries = 0;
+        const timer = setInterval(async () => {
+          tries += 1;
+          if (!window.Recharts && (tries === 1 || tries === 8 || tries === 16)) {
+            await ensureRecharts();
+          }
+          if (window.Recharts) {
+            window[startedFlag] = true;
+            clearInterval(timer);
+            start();
+            return;
+          }
+          if (tries === 1) {
+            root.innerHTML = `<div class="wrap"><div class="card"><div style="font-weight:900">Loading dashboard…</div><div class="muted" style="margin-top:8px">Waiting for Recharts CDN script to load.</div></div></div>`;
+          }
+          if (tries > 40) {
+            clearInterval(timer);
+            root.innerHTML = `<div class="wrap"><div class="card"><div style="font-weight:900;color:var(--bad)">Dashboard failed to load</div><div class="muted" style="margin-top:8px">Recharts did not load (window.Recharts is undefined). Your network may be blocking CDN domains. Try allowing <span class="mono">unpkg.com</span> or <span class="mono">cdn.jsdelivr.net</span>, then refresh.</div></div></div>`;
+          }
+        }, 250);
+      }
+
+      mountWhenReady();
+    </script>
+  </body>
+</html>
+

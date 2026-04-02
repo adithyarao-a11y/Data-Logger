@@ -1,0 +1,100 @@
+yamlmachine:
+  name: "Vajra"
+  code: "B1"
+  ip: "192.168.1.10"
+  port: 102
+  rack: 0
+  slot: 2
+
+registers:
+  bt_db: 84
+  bt_offset: 8
+  et_db: 1630
+  et_offset: 346
+  extra:
+    - key: inlet_temp
+      label: "Inlet temp"
+      db: 84
+      offset: 4
+      type: float
+      unit: "°C"
+      enabled: true
+    - key: drum_inlet_temp
+      label: "Drum inlet"
+      db: 1652
+      offset: 40
+      type: float
+      unit: "°C"
+      enabled: false
+    - key: air_temp
+      label: "Air temp"
+      db: 84
+      offset: 44
+      type: float
+      unit: "°C"
+      enabled: false
+    - key: burner_pct
+      label: "Burner %"
+      db: 84
+      offset: 0
+      type: intfloat
+      unit: "%"
+      enabled: true
+    - key: drum_speed
+      label: "Drum speed"
+      db: 84
+      offset: 84
+      type: intfloat
+      unit: "rpm"
+      enabled: true
+    - key: channel_9
+      label: "Temp ch.9"
+      db: 84
+      offset: 16
+      type: float
+      unit: "°C"
+      enabled: false
+    - key: channel_10
+      label: "Temp ch.10"
+      db: 84
+      offset: 24
+      type: float
+      unit: "°C"
+      enabled: false
+    - key: channel_11
+      label: "Temp ch.11"
+      db: 84
+      offset: 12
+      type: float
+      unit: "°C"
+      enabled: false
+    - key: channel_12
+      label: "Temp ch.12"
+      db: 84
+      offset: 88
+      type: float
+      unit: "°C"
+      enabled: false
+
+signal:
+  ema_alpha: 0.2
+
+roast_detection:
+  # CHARGE detection — RoR peak turning point method
+  charge_ror_min_threshold: 20.0
+  charge_ror_peak_decline: 15.0
+  charge_ror_confirm_s: 3
+  charge_bt_min_c: 150.0
+
+  # DROP detection — BT approaching ET setpoint
+  drop_bt_near_et_margin_c: 2.0
+  drop_confirm_s: 3
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+
+paths:
+  database: "./data/roasts.db"
+  shutdown_flag: "./STOP"
+

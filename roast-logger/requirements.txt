@@ -1,0 +1,8 @@
+python-snap7>=3.0.0
+fastapi
+uvicorn[standard]
+aiosqlite
+pyyaml
+aiofiles
+websockets
+
